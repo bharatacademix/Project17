@@ -1,0 +1,7 @@
+{
+  "random_split_acc": 0.9776217639315489,
+  "random_split_f1": 0.9718761566878352,
+  "phash_grouped_acc": 0.9729793233082706,
+  "phash_grouped_f1": 0.9650935260852543,
+  "inflation_acc_pp": 0.4642440623278232
+}

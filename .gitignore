@@ -1,0 +1,24 @@
+# macOS & Editor metadata
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Third-party raw datasets (~2.2 GB; place under data/ locally)
+data/
+
+# Pre-decoded uint8 memmap image cache (~3.2 GB; regenerate via src/cache_images.py)
+outputs/pv_224_uint8.npy
+
+# Model weights (~415 MB total; ConvNeXt-Tiny exceeds GitHub's 100 MB limit).
+# Retain the proposed Fold 0 checkpoint (~10.4 MB) for immediate CLI inference via src/predict.py.
+outputs/checkpoints/*.pt
+!outputs/checkpoints/ms_cbam_mobilenetv2_fold0.pt

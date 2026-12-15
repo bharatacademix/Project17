@@ -1,0 +1,20 @@
+{
+  "total_images": 22787,
+  "num_classes": 15,
+  "num_unique_groups": 20122,
+  "images_in_duplicate_clusters": 3618,
+  "num_multi_image_clusters": 953,
+  "max_cluster_size": 414,
+  "canonical_pairs_detected": 1666,
+  "d4_invariant_pairs_detected": 3245,
+  "hash_bits": 64,
+  "hamming_threshold": 8,
+  "clusters_leaked_under_random_split": 819,
+  "fold_counts": {
+    "0": 4256,
+    "1": 4481,
+    "2": 4329,
+    "3": 4866,
+    "4": 4855
+  }
+}

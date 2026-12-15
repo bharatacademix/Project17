@@ -1,0 +1,23 @@
+{
+  "mobilenetv2_baseline": {
+    "clean": 0.9715695488721805,
+    "illumination_gradient": 0.9666353383458647,
+    "sensor_noise": 0.793703007518797,
+    "defocus_blur": 0.7410714285714286,
+    "partial_occlusion": 0.9346804511278195
+  },
+  "mobilenetv2_cbam": {
+    "clean": 0.9750939849624061,
+    "illumination_gradient": 0.9675751879699248,
+    "sensor_noise": 0.7589285714285714,
+    "defocus_blur": 0.7875939849624061,
+    "partial_occlusion": 0.9365601503759399
+  },
+  "ms_cbam_mobilenetv2": {
+    "clean": 0.9729793233082706,
+    "illumination_gradient": 0.9661654135338346,
+    "sensor_noise": 0.756578947368421,
+    "defocus_blur": 0.7483552631578947,
+    "partial_occlusion": 0.924812030075188
+  }
+}

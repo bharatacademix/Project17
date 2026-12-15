@@ -1,0 +1,29 @@
+{
+  "mobilenetv2_baseline": {
+    "lesion_energy_concentration": 0.13503031300467158,
+    "lesion_energy_std": 0.12886476857900137,
+    "background_leakage_ratio": 0.27589252956246413,
+    "lesion_iou_at_04": 0.10189783317066176,
+    "deletion_auc": 0.3035382676515534,
+    "insertion_auc": 0.612413312532137,
+    "num_evaluated_lesion_samples": 179
+  },
+  "mobilenetv2_cbam": {
+    "lesion_energy_concentration": 0.1341946174780044,
+    "lesion_energy_std": 0.12466911424504448,
+    "background_leakage_ratio": 0.2772886228715841,
+    "lesion_iou_at_04": 0.1034468552807867,
+    "deletion_auc": 0.2932119083312702,
+    "insertion_auc": 0.642692130875722,
+    "num_evaluated_lesion_samples": 179
+  },
+  "ms_cbam_mobilenetv2": {
+    "lesion_energy_concentration": 0.13338878094787746,
+    "lesion_energy_std": 0.12346933589024123,
+    "background_leakage_ratio": 0.27001240395183856,
+    "lesion_iou_at_04": 0.10232003033650396,
+    "deletion_auc": 0.2871915398420404,
+    "insertion_auc": 0.5848464547784533,
+    "num_evaluated_lesion_samples": 179
+  }
+}

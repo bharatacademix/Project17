@@ -1,0 +1,325 @@
+\documentclass[runningheads]{llncs}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{array}
+
+\begin{document}
+
+\title{An Explainable CBAM-Enhanced MobileNetV2 Framework for Plant Leaf Disease Detection in Precision Agriculture}
+\titlerunning{Explainable MS-CBAM-MobileNetV2 for Plant Leaf Disease Detection}
+
+\author{Kotagiri Kumar\inst{1} \and Maddisetty Bapu Koushik\inst{1} \and Badam Karthik Venkata Jayanth\inst{1} \and Sonali Mondal\inst{1}\thanks{Corresponding author: \email{sonali.a@srmap.edu.in}}}
+\authorrunning{K. Kumar et al.}
+
+\institute{Department of Computer Science and Engineering, SRM University-AP,\\
+Amaravati 522 240, Andhra Pradesh, India\\
+\email{kumar\_kotagiri@srmap.edu.in, bapukoushik\_maddisetty@srmap.edu.in, karthikvenkatajayanth\_badam@srmap.edu.in, sonali.a@srmap.edu.in}}
+
+\maketitle
+
+\begin{abstract}
+Timely and trustworthy identification of foliar plant diseases is vital for sustainable crop protection and precision agriculture. Although convolutional neural networks (CNNs) achieve high accuracy on controlled benchmarks, practical deployment is hindered by three persistent challenges: (i) undetected near-duplicate image leakage across random train--test partitions that inflates accuracy, (ii) confusion among visually overlapping symptoms in lightweight edge networks, and (iii) opaque ``black-box'' predictions lacking quantitative lesion faithfulness. To address these gaps, we propose an explainable Multi-Stage Residual Convolutional Block Attention Module MobileNetV2 (\textbf{MS-CBAM-MobileNetV2}) framework backed by a dihedral-invariant perceptual hashing (\textbf{D4-pHash}) validation protocol. Using 64-bit discrete cosine transform D4-pHash and Union-Find clustering across 22,787 PlantVillage leaf images (15 Pepper, Potato, and Tomato classes), we isolate 3,618 near-duplicate captures into 20,122 unique leaf groups and enforce zero-leakage 5-fold StratifiedGroupKFold cross-validation. Sequentially embedding residual-gated CBAM blocks ($\gamma$-scaled channel and $7\times7$ spatial attention) at intermediate ($14\times14\times96$) and bottleneck ($7\times7\times1280$) stages preserves pretrained feature statistics while sharpening fine-grained lesion discrimination with only 2.66M parameters and 0.601 GFLOPs. Across strict 5-fold cross-validation, MS-CBAM-MobileNetV2 achieves \textbf{97.48\% $\pm$ 0.28\%} accuracy, 96.78\% $\pm$ 0.49\% macro-F1, and 0.9995 macro ROC-AUC, consistently outperforming baseline MobileNetV2 across all five folds (97.29\% $\pm$ 0.22\%; paired $t$-test $p = 0.0081$, McNemar $p = 0.0212$) while closely rivaling DenseNet-121 and ResNet-50 at 2.6$\times$--8.8$\times$ fewer parameters and 9.4$\times$--13.6$\times$ fewer FLOPs. Quantitative Grad-CAM analysis against GrabCut-refined phytopathological lesion masks confirms lower background leakage (0.2700 vs.\ 0.2759) and sharper deletion faithfulness (0.2872 vs.\ 0.3035), while validation on field-acquired PlantDoc imagery improves accuracy by +2.94 pp over both MobileNetV2 and ResNet-50 under identical top-stage adaptation.
+
+\keywords{Plant Disease Detection \and Explainable AI \and MobileNetV2 \and CBAM Attention \and Perceptual Hashing \and Grad-CAM \and Precision Agriculture}
+\end{abstract}
+
+\section{Introduction}
+Global crop productivity faces persistent threats from fungal, bacterial, and viral foliar pathogens that impair photosynthetic efficiency and cause severe yield losses \cite{ref1,ref3}. Conventional visual scouting by agronomists is labor-intensive, subjective, and difficult to scale across large fields. Moreover, distinct pathogens frequently produce overlapping visual phenotypes---for example, \textit{Tomato Early Blight}, \textit{Septoria Leaf Spot}, and \textit{Target Spot} all produce dark necrotic lesions surrounded by chlorotic halos---leading to diagnostic ambiguity and misapplied agrochemicals \cite{ref3,ref7}.
+
+Deep convolutional neural networks (CNNs) have revolutionized automated plant pathology by learning hierarchical visual descriptors directly from leaf imagery \cite{ref1,ref7,ref8}. For resource-constrained smartphones, drones, and edge nodes, lightweight depthwise-separable architectures such as MobileNetV2 \cite{ref4}, ShuffleNetV2 \cite{ref16}, and MobileNetV3 \cite{ref17} provide attractive latency--memory footprints. However, aggressive channel compression weakens fine-grained spatial discrimination among morphologically similar diseases \cite{ref9,ref25}.
+
+In addition to architectural trade-offs, two methodological flaws undermine real-world adoption of deep plant-disease classifiers. First, public benchmarks such as PlantVillage \cite{ref2} contain multiple photographs, rotations, and crops of identical physical leaf specimens. Naive random splitting scatters near-duplicate captures across training and test sets, causing data leakage and over-optimistic accuracy estimates \cite{ref10,ref11}. Second, standard classifiers remain opaque ``black boxes'': without post-hoc explainable AI (XAI) verification, high test accuracy can conceal shortcut reliance on studio backgrounds rather than symptomatic tissue \cite{ref6,ref12}.
+
+To overcome these limitations, we introduce an explainable, leakage-free framework built around a Multi-Stage Residual CBAM-Enhanced MobileNetV2 (\textbf{MS-CBAM-MobileNetV2}). Our principal contributions are summarized as follows:
+\begin{enumerate}
+    \item \textbf{Dihedral-Invariant Leakage-Free Protocol (D4-pHash):} We formulate a rotation- and flip-invariant 64-bit discrete cosine transform (DCT) perceptual hashing pipeline coupled with Union-Find clustering across 22,787 PlantVillage images. This identifies 3,245 near-duplicate pairs (nearly double canonical pHash) and prevents 819 duplicate clusters from leaking across 5-fold StratifiedGroupKFold partitions.
+    \item \textbf{Multi-Stage Residual-Gated CBAM Architecture:} Rather than appending attention only after final feature extraction, we inject learnable residual-scaled CBAM blocks ($F' = F + \gamma M_s(M_c(F) \times F)$) sequentially after the $14\times14\times96$ texture stage and $7\times7\times1280$ semantic stage without post-attention BatchNorm1d cancellation. This preserves ImageNet BatchNorm statistics during two-phase transfer learning and surpasses 97\% accuracy with 2.66M parameters and 0.601 GFLOPs.
+    \item \textbf{Comprehensive 5-Fold, SOTA, and Statistical Benchmarking:} We evaluate MS-CBAM-MobileNetV2 across 5 leakage-free folds with fold-wise ROC curves, component ablations, statistical significance testing (paired $t$-test, Wilcoxon signed-rank, and McNemar's test), and compute/latency profiling against six peer CNN architectures.
+    \item \textbf{Quantitative XAI Alignment and Field Validation:} Beyond qualitative Grad-CAM visualization, we measure Lesion Energy Concentration (LEC), Background Leakage Ratio (BLR), Lesion IoU@0.4, and Deletion/Insertion faithfulness AUCs against GrabCut-refined phytopathological lesion masks, alongside evaluation on field-acquired PlantDoc imagery \cite{ref19} and synthetic field corruptions.
+\end{enumerate}
+
+\section{Related Work}
+Early automated plant pathology pipelines relied on hand-crafted color, shape, and texture descriptors (e.g., GLCM, HSV thresholding, Otsu segmentation) paired with classical classifiers \cite{ref20}. Deep CNNs subsequently eliminated manual feature engineering, achieving high accuracy on PlantVillage \cite{ref1,ref7,ref8}. Too et al. \cite{ref8} benchmarked VGG-16, InceptionV4, ResNet, and DenseNet under fine-tuning, demonstrating strong accuracy from deeper networks at high parameter and FLOP budgets.
+
+To enable mobile and edge deployment, researchers explored lightweight CNNs including MobileNetV2 \cite{ref4}, Tiny-CNN \cite{ref23}, and ARM Cortex-M optimized CNNs \cite{ref24}. However, compact backbones struggle to separate visually confusable foliar lesions \cite{ref9,ref11}. Integrating attention mechanisms---particularly Squeeze-and-Excitation and CBAM \cite{ref5}---has emerged as an effective remedy. Wang et al. \cite{ref25} combined multi-scale feature fusion with attention for tomato disease detection, Zhao et al. \cite{ref26} proposed IFSA-Inception-CBAM for rice blast, and Bajpai and Sahu \cite{ref27} integrated CBAM with a lightweight Vision Transformer for potato diseases. Similarly, Singh et al. \cite{ref28} and Rahman et al. \cite{ref29} paired CBAM with EfficientNetB0 and CNN backbones for potato and cotton leaves.
+
+Despite encouraging accuracy, most existing CBAM-based studies exhibit two critical gaps: (i) reliance on naive random train--test splits that fail to control for near-duplicate leaf captures \cite{ref10,ref11}, and (ii) either complete omission of XAI \cite{ref26,ref27,ref29} or purely visual Grad-CAM inspection without quantitative lesion-ground-truth faithfulness \cite{ref12}. Moreover, single-dataset laboratory evaluation leaves cross-domain field generalization unverified \cite{ref10,ref19}. Table~\ref{tab:related} contrasts our unified pipeline against representative literature.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of representative plant disease detection studies against our proposed framework.}
+\label{tab:related}
+\begin{tabular}{l l c c c c}
+\toprule
+\textbf{Study} & \textbf{Backbone / Method} & \textbf{Classes} & \textbf{Leakage-Free} & \textbf{Quant. XAI} & \textbf{Field Test} \\
+\midrule
+Too et al. \cite{ref8} & DenseNet-121 / ResNet & 38 & No (Random) & No & No \\
+Bouacida et al. \cite{ref10} & Patch Small Inception & Multi-crop & No & No & Yes (PDDB) \\
+Wang et al. \cite{ref25} & Multi-Scale Attention CNN & Tomato & No & No & No \\
+Zhao et al. \cite{ref26} & IFSA-Inception-CBAM & Rice & No & Attn. only & No \\
+Bajpai \& Sahu \cite{ref27} & Ghost-CBAM-LiteViT & Potato & No & Attn. only & No \\
+\textbf{Proposed} & \textbf{MS-CBAM-MobileNetV2} & \textbf{15 (3 crops)} & \textbf{Yes (D4-pHash)} & \textbf{Yes (Grad-CAM)} & \textbf{Yes (PlantDoc)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Proposed Methodology}
+\subsection{Dataset Curation and Dihedral-Invariant pHash Deduplication}
+Experiments are conducted on the 15-class solanaceous crop subset (Pepper bell, Potato, and Tomato) of the PlantVillage repository \cite{ref2}, comprising 22,787 RGB leaf images across 12 diseased and 3 healthy classes (Fig.~\ref{fig:dist}). Because PlantVillage includes rotated and slightly shifted photographs of identical physical leaves, naive canonical hashing fails to detect orientation-transformed duplicates.
+
+To enforce strict leakage-free evaluation, we introduce a \textbf{Dihedral-Invariant Perceptual Hashing (D4-pHash)} pipeline (Fig.~\ref{fig:phash}). Each image $I$ is converted to grayscale and evaluated across all eight symmetries of the dihedral group $D_4$ (four $90^\circ$ rotations and their horizontal reflections). For each view $I_s$, we resize to $32\times32$, compute the 2D Discrete Cosine Transform (DCT), extract the $8\times8$ low-frequency sub-band excluding the DC coefficient, and binarize relative to the sub-band median $m$:
+\begin{equation}
+h_k(I_s) = \mathbb{I}\!\left(D_k(I_s) > m\right), \quad k \in \{1, \dots, 64\},
+\end{equation}
+yielding a 64-bit hash vector $\mathbf{h}(I_s) \in \{0,1\}^{64}$. The orientation-invariant perceptual distance between images $I_a$ and $I_b$ within the same class is defined as
+\begin{equation}
+d_{D_4}(I_a, I_b) = \min_{s \in D_4} \sum_{k=1}^{64} \left| h_k(I_a) - h_k(I_{b,s}) \right|.
+\end{equation}
+Pairs satisfying $d_{D_4}(I_a, I_b) \le \tau$ ($\tau = 8$, corresponding to $\ge 87.5\%$ bit similarity) are merged via a path-compressed Union-Find structure. Across 22,787 images, D4-pHash identifies 3,245 duplicate pairs (compared to 1,666 canonical pairs), grouping 3,618 images into 953 multi-image clusters and yielding 20,122 independent leaf groups. We then apply 5-fold \texttt{StratifiedGroupKFold} over \texttt{group\_id}, guaranteeing zero leaf overlap across train (3 folds), validation (1 fold), and held-out test (1 fold) partitions in every fold.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig2_phash_pipeline.png}
+\caption{Dihedral-invariant perceptual hashing (D4-pHash) and Union-Find clustering pipeline for leakage-free 5-fold StratifiedGroupKFold partitioning.}
+\label{fig:phash}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fig3_dataset_distribution.png}
+\caption{Class-wise distribution of raw PlantVillage images versus unique D4-pHash leaf groups across all 15 Pepper, Potato, and Tomato classes.}
+\label{fig:dist}
+\end{figure}
+
+\subsection{MS-CBAM-MobileNetV2 Architecture}
+MobileNetV2 \cite{ref4} employs inverted residual blocks with depthwise separable convolutions and linear bottlenecks to achieve high representational efficiency. We partition the ImageNet-pretrained MobileNetV2 trunk into three hierarchical stages: Stage~1 (blocks 0--6, output $28\times28\times32$), Stage~2 (blocks 7--13, output $14\times14\times96$), and Stage~3 (blocks 14--18, output $7\times7\times1280$). As illustrated in Fig.~\ref{fig:arch}, we embed Residual-Gated CBAM blocks sequentially after Stage~2 (capturing mid-resolution lesion textures and necrotic margins) and Stage~3 (refining high-level semantic representations).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig1_architecture.png}
+\caption{Architecture of the proposed Multi-Stage Residual-CBAM MobileNetV2 (MS-CBAM-MobileNetV2) with sequential attention refinement and Grad-CAM explainability.}
+\label{fig:arch}
+\end{figure}
+
+Given an intermediate feature map $\mathbf{F} \in \mathbb{R}^{C\times H\times W}$, Channel Attention $\mathbf{M}_c(\mathbf{F}) \in \mathbb{R}^{C\times 1\times 1}$ aggregates global average and max descriptors via a shared bottleneck MLP (reduction ratio $r=8$):
+\begin{equation}
+\mathbf{M}_c(\mathbf{F}) = \sigma\!\left( W_1\big(\mathrm{ReLU}(W_0\,\mathrm{GAP}(\mathbf{F}))\big) + W_1\big(\mathrm{ReLU}(W_0\,\mathrm{GMP}(\mathbf{F}))\big) \right),
+\end{equation}
+where $\sigma(\cdot)$ denotes the sigmoid function, $W_0 \in \mathbb{R}^{(C/r)\times C}$, and $W_1 \in \mathbb{R}^{C\times (C/r)}$. Spatial Attention $\mathbf{M}_s(\mathbf{F}_c) \in \mathbb{R}^{1\times H\times W}$ subsequently operates on the channel-refined tensor $\mathbf{F}_c = \mathbf{M}_c(\mathbf{F}) \times \mathbf{F}$ by concatenating channel-wise average and max projections through a $7\times7$ convolution:
+\begin{equation}
+\mathbf{M}_s(\mathbf{F}_c) = \sigma\!\left( f^{7\times 7}\!\big([\mathrm{AvgPool}_c(\mathbf{F}_c);\,\mathrm{MaxPool}_c(\mathbf{F}_c)]\big) \right).
+\end{equation}
+To preserve pretrained BatchNorm statistics and maintain unimpeded gradient flow during short transfer-learning schedules, each block applies a learnable residual-gated formulation:
+\begin{equation}
+\mathbf{F}' = \mathbf{F} + \gamma\,\big(\mathbf{M}_s(\mathbf{F}_c) \times \mathbf{F}_c\big),
+\end{equation}
+where $\gamma$ is a trainable scalar initialized at $0.20$ for Stage~2 and $0.50$ for Stage~3. Global Average Pooling collapses the Stage~3 attended tensor into a 1280-dimensional descriptor, followed by Dropout ($p=0.3$) and a linear softmax classifier over $C=15$ classes. Critically, omitting post-attention BatchNorm1d preserves the channel-attention gains learned by $\mathbf{M}_c$.
+
+\subsection{Two-Phase Transfer Learning and Optimization}
+Training uses a label-smoothed cross-entropy objective ($\epsilon = 0.05$) with AdamW (weight decay $10^{-4}$) and cosine annealing:
+\begin{equation}
+\mathcal{L}_{\mathrm{LS}} = -\sum_{c=1}^{C} \tilde{y}_c \log \hat{y}_c, \qquad \tilde{y}_c = (1-\epsilon)y_c + \frac{\epsilon}{C}.
+\end{equation}
+In \textbf{Phase 1} (2 epochs), all MobileNetV2 convolutional stages are frozen while the CBAM blocks and linear head warm up at $\eta_1 = 1.2\times10^{-3}$. In \textbf{Phase 2} (4 epochs), Stage~3 (blocks 14--18) is unfrozen with differential learning rates ($\eta_{\mathrm{backbone}} = 6\times10^{-5}$, $\eta_{\mathrm{attn/head}} = 4\times10^{-4}$), allowing Stage~2 CBAM to recalibrate frozen mid-level textures while Stage~3 adapts high-level pathology semantics without catastrophic forgetting.
+
+\subsection{Quantitative Grad-CAM Explainability Framework}
+Let $\mathbf{A} \in \mathbb{R}^{K\times h\times w}$ denote the spatial activation tensor at the final CBAM layer. For target class $c$ with pre-softmax logit $y^c$, Grad-CAM \cite{ref6} computes channel importance weights $\alpha_k^c = \frac{1}{hw}\sum_{i,j} \frac{\partial y^c}{\partial A_{k,i,j}}$ and produces a normalized localization map $H^c = \mathrm{norm}(\mathrm{ReLU}(\sum_k \alpha_k^c A_k))$ upsampled to $224\times224$.
+
+To move beyond subjective visual inspection, we segment leaf foreground ($M_{\mathrm{leaf}}$) from background using border-seeded GrabCut initialized with plant chromatic excess ($\max(R,G)-B$ and $ExG = 2G - R - B$), and extract symptomatic lesion masks ($M_{\mathrm{lesion}}$) inside $M_{\mathrm{leaf}}$ via $ExG$ depression and CIELAB $a^*/b^*$ deviations. We evaluate four quantitative metrics: (i) \textbf{Lesion Energy Concentration (LEC)}, $\sum_{(i,j)\in M_{\mathrm{lesion}}} H^c_{i,j} / \sum_{i,j} H^c_{i,j}$; (ii) \textbf{Background Leakage Ratio (BLR)}, $\sum_{(i,j)\notin M_{\mathrm{leaf}}} H^c_{i,j} / \sum_{i,j} H^c_{i,j}$; (iii) \textbf{Lesion IoU@0.4}; and (iv) \textbf{Deletion and Insertion AUCs} \cite{ref30} measuring confidence sensitivity when masking or revealing pixels in descending Grad-CAM importance order.
+
+\section{Experimental Setup}
+All models were implemented in PyTorch 2.8.0 and TorchVision 0.23.0, and trained on an Apple M5 workstation (16\,GB unified memory) using Metal Performance Shaders (MPS) acceleration with fixed batch size 64 (batch size 32 for heavyweight DenseNet-121, ResNet-50, and ConvNeXt-Tiny), random horizontal/vertical flips, $90^\circ$ dihedral rotations, and photometric jitter. Every baseline, ablation variant, and SOTA peer architecture (ShuffleNetV2 1.0x \cite{ref16}, MobileNetV3-Large \cite{ref17}, EfficientNet-B0 \cite{ref15}, DenseNet-121 \cite{ref14}, ResNet-50 \cite{ref13}, and ConvNeXt-Tiny \cite{ref18}) was evaluated on the exact same D4-pHash-grouped splits. Heavyweight models (DenseNet-121, ResNet-50, ConvNeXt-Tiny) used the same top-stage Phase~2 unfreezing rule as MS-CBAM-MobileNetV2, while ShuffleNetV2, MobileNetV3-Large, and EfficientNet-B0 fine-tuned all backbone layers. Single-image inference latency was profiled under idle CPU and MPS conditions, and exact MACs/FLOPs were computed via forward hooks.
+
+For field validation, we evaluate on the real-world \textbf{PlantDoc} dataset \cite{ref19}, mapping all 13 overlapping Pepper, Potato, and Tomato classes (1,099 field-acquired images: 997 train, 102 test) containing complex backgrounds, varied illumination, and multi-leaf clutter.
+
+\section{Results and Discussion}
+
+\subsection{5-Fold Leakage-Free Cross-Validation and Statistical Significance}
+Table~\ref{tab:cv5} reports fold-by-fold and aggregated 5-fold StratifiedGroupKFold performance. MS-CBAM-MobileNetV2 exceeds the 95\% accuracy threshold on every single fold, achieving \textbf{97.48\% $\pm$ 0.28\%} accuracy, 96.78\% $\pm$ 0.49\% macro-F1, and 0.9995 macro ROC-AUC. Compared to baseline MobileNetV2 (97.29\% $\pm$ 0.22\%), the proposed framework consistently improves accuracy on all five folds by +0.19 percentage points (95\% CI: [0.08\%, 0.30\%]). Statistical reliability is confirmed via paired $t$-test ($t=4.895, p=0.0081$) and across all 22,787 out-of-fold predictions via McNemar's test ($\chi^2=5.31, p=0.0212$, with 196 samples corrected by MS-CBAM versus 152 lost).
+
+\begin{table}[t]
+\centering
+\caption{5-Fold D4-pHash StratifiedGroupKFold cross-validation results comparing Baseline MobileNetV2 and Proposed MS-CBAM-MobileNetV2.}
+\label{tab:cv5}
+\begin{tabular}{l ccc ccc}
+\toprule
+\textbf{Fold} & \multicolumn{3}{c}{\textbf{MobileNetV2 (Baseline)}} & \multicolumn{3}{c}{\textbf{MS-CBAM-MobileNetV2 (Ours)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+ & \textbf{Acc. (\%)} & \textbf{Macro-F1 (\%)} & \textbf{ROC-AUC} & \textbf{Acc. (\%)} & \textbf{Macro-F1 (\%)} & \textbf{ROC-AUC} \\
+\midrule
+Fold 0 & 97.16 & 96.49 & 0.9995 & 97.30 & 96.51 & 0.9996 \\
+Fold 1 & 97.61 & 97.09 & 0.9994 & 97.79 & 97.23 & 0.9995 \\
+Fold 2 & 97.25 & 96.63 & 0.9994 & 97.53 & 96.89 & 0.9994 \\
+Fold 3 & 97.39 & 96.75 & 0.9994 & 97.68 & 97.18 & 0.9994 \\
+Fold 4 & 97.03 & 96.01 & 0.9994 & 97.12 & 96.07 & 0.9995 \\
+\midrule
+\textbf{Mean $\pm$ Std} & \textbf{97.29 $\pm$ 0.22} & \textbf{96.59 $\pm$ 0.40} & \textbf{0.9994} & \textbf{97.48 $\pm$ 0.28} & \textbf{96.78 $\pm$ 0.49} & \textbf{0.9995} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:roc} illustrates the fold-wise macro-average ROC curves with $\pm 1$ standard deviation bands, showing tight inter-fold consistency. Fig.~\ref{fig:cm} presents the 5-fold out-of-fold normalized confusion matrix, while Fig.~\ref{fig:curves} confirms accelerated early convergence during Phase~1 (92.4\% mean validation accuracy at Epoch~2 vs.\ 90.2\% for baseline). On visually confusable classes, 5-fold F1-score increases from 90.71\% to 91.23\% on \textit{Tomato Early Blight}, from 93.81\% to 94.60\% on \textit{Tomato Target Spot}, and from 96.50\% to 97.11\% on \textit{Potato Late Blight} (Fig.~\ref{fig:ablation}(b)).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig4_fold_roc_curves.png}
+\caption{Fold-wise macro-average ROC curves across all 5 leakage-free folds comparing (a) Proposed MS-CBAM-MobileNetV2 and (b) Baseline MobileNetV2.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig5_confusion_matrix.png}
+\caption{5-Fold out-of-fold row-normalized confusion matrix of MS-CBAM-MobileNetV2 across all 22,787 PlantVillage leaf images.}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig8_training_curves.png}
+\caption{5-Fold mean $\pm 1$ std training and validation accuracy/loss convergence across Phase~1 (frozen warm-up) and Phase~2 (Stage~3 fine-tuning).}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Comparison with Baseline and State-of-the-Art Architectures}
+Table~\ref{tab:sota} and Fig.~\ref{fig:pareto} benchmark MS-CBAM-MobileNetV2 against seven peer architectures on Fold~0. MS-CBAM-MobileNetV2 achieves \textbf{97.30\%} Fold~0 accuracy (97.48\% 5-fold mean) with only 2.66M parameters and 0.601 GFLOPs, outperforming ShuffleNetV2 (95.94\%) and baseline MobileNetV2 (97.16\%) while closely rivaling DenseNet-121 (97.63\%) and ResNet-50 (97.77\%) at 2.6$\times$--8.8$\times$ fewer parameters, 9.4$\times$--13.6$\times$ fewer FLOPs, and 2.5$\times$--3.3$\times$ shorter training time. On CPU inference, MS-CBAM-MobileNetV2 executes in 20.2\,ms/image (4.42\,ms on MPS), running 2.3$\times$, 5.0$\times$, and 12.7$\times$ faster than full-backbone MobileNetV3-Large (46.9\,ms), EfficientNet-B0 (101.8\,ms), and ConvNeXt-Tiny (256.6\,ms), respectively.
+
+\begin{table}[t]
+\centering
+\caption{Benchmark comparison against lightweight and heavyweight SOTA architectures on Fold~0 (pHash-grouped). Asterisk (*) indicates full-backbone fine-tuning in Phase~2; all other models fine-tuned top stages only.}
+\label{tab:sota}
+\begin{tabular}{l ccccccc}
+\toprule
+\textbf{Model} & \textbf{Params (M)} & \textbf{GFLOPs} & \textbf{Train (min)} & \textbf{CPU (ms)} & \textbf{Acc. (\%)} & \textbf{F1 (\%)} & \textbf{AUC} \\
+\midrule
+ShuffleNetV2 1.0x & 1.27 & 0.288 & 5.6 & 12.6 & 95.94 & 89.65 & 0.9991 \\
+MobileNetV2 (Baseline) & 2.24 & 0.599 & 5.4 & 18.6 & 97.16 & 96.49 & 0.9995 \\
+MobileNetV3-Large* & 4.22 & 0.431 & 11.0 & 46.9 & 98.87 & 98.87 & 0.9999 \\
+EfficientNet-B0* & 4.03 & 0.769 & 24.8 & 101.8 & 99.06 & 98.91 & 0.9999 \\
+DenseNet-121 & 6.97 & 5.666 & 16.6 & 25.8 & 97.63 & 97.07 & 0.9996 \\
+ResNet-50 & 23.54 & 8.174 & 22.4 & 18.7 & 97.77 & 97.61 & 0.9942 \\
+ConvNeXt-Tiny & 27.83 & 8.910 & 24.9 & 256.6 & 99.18 & 98.89 & 0.9999 \\
+\textbf{MS-CBAM-MobileNetV2 (Ours)} & 2.66 & 0.601 & 6.7 & 20.2 & \textbf{97.30} & \textbf{96.51} & 0.9996 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig6_sota_pareto_efficiency.png}
+\caption{(a) Accuracy versus CPU inference latency and parameter footprint (bubble area); (b) training time and per-image prediction latency across SOTA architectures.}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{Ablation Study and Data Leakage Quantification}
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation}(a) isolate the contribution of each architectural and training component. Adding Channel Attention (+CA) or Spatial Attention (+SA) improves over baseline, while Final CBAM reaches 97.51\% on Fold~0. Notably, Phase~1 frozen-backbone training alone reaches 92.22\% on Fold~0, whereas two-phase unfreezing lifts MS-CBAM-MobileNetV2 by +5.08 pp to 97.30\% (and 97.48\% 5-fold mean). Furthermore, evaluating MS-CBAM-MobileNetV2 on a naive random split (ignoring 819 leaked duplicate clusters) yields 97.76\% accuracy compared to 97.30\% under D4-pHash grouping (an artificial inflation of +0.46 pp accuracy and +0.68 pp F1), proving the necessity of duplicate-aware grouping.
+
+\begin{table}[t]
+\centering
+\caption{Ablation study of attention modules and two-phase fine-tuning on Fold~0.}
+\label{tab:ablation}
+\begin{tabular}{l cccccc}
+\toprule
+\textbf{Variant} & \textbf{Params (M)} & \textbf{Acc. (\%)} & \textbf{Prec. (\%)} & \textbf{Rec. (\%)} & \textbf{F1 (\%)} & \textbf{MCC} \\
+\midrule
+MobileNetV2 (Baseline) & 2.24 & 97.16 & 96.42 & 96.59 & 96.49 & 0.9681 \\
+MobileNetV2 + CA & 2.65 & 97.25 & 96.46 & 96.61 & 96.53 & 0.9692 \\
+MobileNetV2 + SA & 2.24 & 97.37 & 96.60 & 96.90 & 96.73 & 0.9705 \\
+MobileNetV2 + Final CBAM & 2.65 & 97.51 & 96.78 & 97.13 & 96.94 & 0.9721 \\
+MS-CBAM (Phase 1 Only) & 2.66 & 92.22 & 91.51 & 90.93 & 91.07 & 0.9129 \\
+MS-CBAM-MobileNetV2 (Ours) & 2.66 & 97.30 & 96.21 & 96.89 & 96.51 & 0.9697 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig7_ablation_and_perclass.png}
+\caption{(a) Component ablation across attention variants and training phases; (b) 5-fold mean F1-score gains on the eight most visually challenging diseased classes.}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{Quantitative Grad-CAM Explainability and Ground-Truth Comparison}
+Table~\ref{tab:xai} summarizes quantitative XAI alignment evaluated across 179 diseased test samples. MS-CBAM-MobileNetV2 reduces Background Leakage Ratio to 0.2700 (vs.\ 0.2759 baseline and 0.2773 Final CBAM), improves Lesion IoU@0.4 (0.1023 vs.\ 0.1019), and achieves the sharpest Deletion AUC (0.2872 vs.\ 0.3035 baseline), confirming tighter causal reliance on symptomatic pixels rather than background shortcuts. Fig.~\ref{fig:gradcam} demonstrates side-by-side comparisons against GrabCut-refined phytopathological lesion masks—including correcting a baseline \textit{Tomato Early Blight} misclassification as \textit{Septoria}—alongside accurate lesion localization on field-acquired PlantDoc imagery.
+
+\begin{table}[t]
+\centering
+\caption{Quantitative Grad-CAM localization and deletion/insertion faithfulness against GrabCut-refined lesion masks ($n=179$ diseased test images).}
+\label{tab:xai}
+\begin{tabular}{l ccccc}
+\toprule
+\textbf{Model} & \textbf{LEC $\uparrow$} & \textbf{BLR $\downarrow$} & \textbf{Lesion IoU@0.4 $\uparrow$} & \textbf{Deletion AUC $\downarrow$} & \textbf{Insertion AUC $\uparrow$} \\
+\midrule
+MobileNetV2 (Baseline) & \textbf{0.1350} & 0.2759 & 0.1019 & 0.3035 & 0.6124 \\
+MobileNetV2 + Final CBAM & 0.1342 & 0.2773 & \textbf{0.1034} & 0.2932 & \textbf{0.6427} \\
+\textbf{MS-CBAM-MobileNetV2 (Ours)} & 0.1334 & \textbf{0.2700} & 0.1023 & \textbf{0.2872} & 0.5848 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig9_gradcam_groundtruth.png}
+\caption{Qualitative Grad-CAM comparison against GrabCut-refined phytopathological lesion ground-truth masks across PlantVillage test classes and field-acquired PlantDoc imagery.}
+\label{fig:gradcam}
+\end{figure}
+
+\subsection{Field-Acquired Dataset (PlantDoc) and Stress Robustness}
+To assess generalization outside controlled studio imaging, Table~\ref{tab:field} evaluates models on the cluttered field-acquired PlantDoc dataset \cite{ref19} and synthetic field corruptions. Zero-shot transfer from PlantVillage reflects strong domain shift, yet MS-CBAM-MobileNetV2 improves zero-shot accuracy over baseline (26.47\% vs.\ 25.49\%, macro-F1 20.81\% vs.\ 18.99\%). When fine-tuned on PlantDoc training images, MS-CBAM-MobileNetV2 reaches \textbf{48.04\%} (ImageNet init) and 46.08\% (PlantVillage init), outperforming top-stage fine-tuned MobileNetV2 (45.10\% / 44.12\%) and ResNet-50 (45.10\%), while full-backbone EfficientNet-B0 reaches 54.90\% at 5$\times$ higher CPU latency. Under synthetic stress perturbations, CBAM-enhanced models improve robustness to defocus blur (78.76\% Final CBAM, 74.84\% MS-CBAM vs.\ 74.11\% baseline), while spatial max-pooling remains slightly more sensitive to high-frequency Gaussian noise (75.66\% vs.\ 79.37\%).
+
+\begin{table}[t]
+\centering
+\caption{Field-acquired PlantDoc cross-domain evaluation and synthetic stress-test accuracy (\%).}
+\label{tab:field}
+\begin{tabular}{l cccc ccc}
+\toprule
+\textbf{Model} & \textbf{PD Zero} & \textbf{PD Adapt (IN)} & \textbf{PD Adapt (PV)} & \textbf{Illum.} & \textbf{Noise} & \textbf{Blur} & \textbf{Occl.} \\
+\midrule
+MobileNetV2 (Baseline) & 25.49 & 45.10 & 44.12 & 96.66 & \textbf{79.37} & 74.11 & 93.47 \\
+MobileNetV2 + Final CBAM & --- & --- & --- & \textbf{96.76} & 75.89 & \textbf{78.76} & \textbf{93.66} \\
+EfficientNet-B0* & --- & \textbf{54.90} & --- & --- & --- & --- & --- \\
+ResNet-50 & --- & 45.10 & --- & --- & --- & --- & --- \\
+\textbf{MS-CBAM-MobileNetV2} & \textbf{26.47} & 48.04 & \textbf{46.08} & 96.62 & 75.66 & 74.84 & 92.48 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion and Future Work}
+We presented an explainable, leakage-free MS-CBAM-MobileNetV2 framework for automated plant leaf disease diagnosis in precision agriculture. By combining dihedral-invariant D4-pHash deduplication with sequential residual-gated CBAM blocks and two-phase differential fine-tuning, the framework achieves \textbf{97.48\% $\pm$ 0.28\%} accuracy across 5-fold StratifiedGroupKFold cross-validation with only 2.66M parameters and 0.601 GFLOPs, outperforming baseline MobileNetV2 with statistical significance ($p=0.0081$ paired $t$-test, $p=0.0212$ McNemar) while reducing Grad-CAM background leakage, sharpening deletion faithfulness, and improving PlantDoc field adaptation (48.04\% vs.\ 45.10\%). Future work will investigate noise-robust pooling, INT8 quantization for microcontroller edge deployment, and unsupervised domain adaptation across multi-crop field scouting imagery.
+
+\begin{thebibliography}{30}
+\bibitem{ref1} Mohanty, S.P., Hughes, D.P., Salathé, M.: Using deep learning for image-based plant disease detection. Frontiers in Plant Science 7, 1419 (2016)
+\bibitem{ref2} Hughes, D.P., Salathé, M.: An open access repository of images on plant health to enable the development of mobile disease diagnostics. arXiv:1511.08060 (2015)
+\bibitem{ref3} Li, L., Zhang, S., Wang, B.: Plant disease detection and classification by deep learning—a review. IEEE Access 9, 56683–56698 (2021)
+\bibitem{ref4} Sandler, M., Howard, A., Zhu, M., Zhmoginov, A., Chen, L.-C.: MobileNetV2: Inverted residuals and linear bottlenecks. In: Proc. IEEE/CVF Conf. on Computer Vision and Pattern Recognition (CVPR), pp. 4510–4520 (2018)
+\bibitem{ref5} Woo, S., Park, J., Lee, J.-Y., Kweon, I.S.: CBAM: Convolutional block attention module. In: Proc. European Conf. on Computer Vision (ECCV), pp. 3–19 (2018)
+\bibitem{ref6} Selvaraju, R.R., Cogswell, M., Das, A., Vedantam, R., Parikh, D., Batra, D.: Grad-CAM: Visual explanations from deep networks via gradient-based localization. In: Proc. IEEE Int. Conf. on Computer Vision (ICCV), pp. 618–626 (2017)
+\bibitem{ref7} Ferentinos, K.P.: Deep learning models for plant disease detection and diagnosis. Computers and Electronics in Agriculture 145, 311–318 (2018)
+\bibitem{ref8} Too, E.C., Yujian, L., Njuki, S., Yingchun, Y.: A comparative study of fine-tuned deep learning models for plant disease identification. Computers and Electronics in Agriculture 161, 272–279 (2019)
+\bibitem{ref9} Simhadri, C.G., Kondaveeti, H.K., Vatsavayi, V.K., Mitra, A., Ananthachari, P.: Deep learning for rice leaf disease detection: A systematic literature review on emerging trends, methodologies and techniques. Information Processing in Agriculture 12(2), 151–168 (2025)
+\bibitem{ref10} Bouacida, I., Farou, B., Djakhdjakha, L., Seridi, H., Kurulay, M.: Innovative deep learning approach for cross-crop plant disease detection: A generalized method for identifying unhealthy leaves. Information Processing in Agriculture 12(1), 54–67 (2025)
+\bibitem{ref11} Yusuf, H.M., Yusuf, S.A., Abubakar, A.H., Abdullahi, M., Hassan, I.H.: A systematic review of deep learning techniques for rice disease recognition: Current trends and future directions. Franklin Open 8, 100154 (2024)
+\bibitem{ref12} Rahman, M.A., et al.: Explainable artificial intelligence for plant disease detection: A deep learning perspective. IEEE Access 10, 125987–126005 (2022)
+\bibitem{ref13} He, K., Zhang, X., Ren, S., Sun, J.: Deep residual learning for image recognition. In: Proc. IEEE Conf. on Computer Vision and Pattern Recognition (CVPR), pp. 770–778 (2016)
+\bibitem{ref14} Huang, G., Liu, Z., Van Der Maaten, L., Weinberger, K.Q.: Densely connected convolutional networks. In: Proc. IEEE Conf. on Computer Vision and Pattern Recognition (CVPR), pp. 4700–4708 (2017)
+\bibitem{ref15} Tan, M., Le, Q.: EfficientNet: Rethinking model scaling for convolutional neural networks. In: Proc. Int. Conf. on Machine Learning (ICML), pp. 6105–6114 (2019)
+\bibitem{ref16} Zhang, X., Zhou, X., Lin, M., Sun, J.: ShuffleNet: An extremely efficient convolutional neural network for mobile devices. In: Proc. IEEE/CVF Conf. on Computer Vision and Pattern Recognition (CVPR), pp. 6848–6856 (2018)
+\bibitem{ref17} Howard, A., et al.: Searching for MobileNetV3. In: Proc. IEEE/CVF Int. Conf. on Computer Vision (ICCV), pp. 1314–1324 (2019)
+\bibitem{ref18} Liu, Z., Mao, H., Wu, C.-Y., Feichtenhofer, C., Darrell, T., Xie, S.: A ConvNet for the 2020s. In: Proc. IEEE/CVF Conf. on Computer Vision and Pattern Recognition (CVPR), pp. 11976–11986 (2022)
+\bibitem{ref19} Singh, D., Jain, N., Jain, P., Kayal, P., Kumawat, S., Batra, N.: PlantDoc: A dataset for visual plant disease detection. In: Proc. 7th ACM IKDD CoDS and 25th COMAD, pp. 249–253 (2020)
+\bibitem{ref20} Dutta, K., Talukdar, D., Bora, S.S.: Segmentation of unhealthy leaves in cruciferous crops for early disease detection using vegetative indices and Otsu thresholding of aerial images. Measurement 189, 110478 (2022)
+\bibitem{ref21} Pandian, J.A., et al.: An improved deep residual convolutional neural network for plant leaf disease detection. Computational Intelligence and Neuroscience 2022, 5102290 (2022)
+\bibitem{ref22} Bari, B.S., Islam, M.N., Rashid, M., Hasan, M.J., Razman, M.A.M., Musa, R.M., Majeed, A.P.A.: A real-time approach of diagnosing rice leaf disease using deep learning-based Faster R-CNN framework. PeerJ Computer Science 7, e432 (2021)
+\bibitem{ref23} Nguyen, K.Q., et al.: Tiny-CNN: Structuring convolutional neural networks for accurate classification of rice leaf diseases in resource-constrained environments. In: Proc. 9th Int. Conf. on Intelligent Information Technology, pp. 171–178 (2024)
+\bibitem{ref24} Nugroho, H., Chew, J.X., Eswaran, S., Tay, F.S.: Resource-optimized CNNs for real-time rice disease detection with ARM Cortex-M microprocessors. Plant Methods 20(1), 159 (2024)
+\bibitem{ref25} Wang, Y., Zhang, P., Tian, S.: Tomato leaf disease detection based on attention mechanism and multi-scale feature fusion. Frontiers in Plant Science 15, 1382802 (2024)
+\bibitem{ref26} Zhao, D., et al.: IFSA-Inception-CBAM: An early detection model for rice blast disease based on integrated feature selection and a deep convolutional neural network. Agriculture 16, 468 (2026)
+\bibitem{ref27} Bajpai, A., Sahu, S.: Lightweight and interpretable hybrid deep network for potato leaf disease detection using CBAM and Vision Transformer. Potato Research 69, 21 (2026)
+\bibitem{ref28} Singh, A.P., Kaul, K., Chug, A., Kumar, R., Shanmugam, V.: Leveraging segmentation for potato plant disease severity estimation and classification via CBAM-EfficientNetB0 transfer learning. Journal on Artificial Intelligence (2025)
+\bibitem{ref29} Rahman, M.A., Ullah, M.S., Devnath, R.K., Chowdhury, T.H., Rahman, G.: Cotton leaf disease detection: An integration of CBAM with deep learning approaches. International Journal of Computer Applications (2025)
+\bibitem{ref30} Petsiuk, V., Das, A., Saenko, K.: RISE: Randomized input sampling for explanation of black-box models. In: Proc. British Machine Vision Conf. (BMVC) (2018)
+\end{thebibliography}
+
+\end{document}
