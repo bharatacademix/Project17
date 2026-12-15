@@ -15,6 +15,9 @@ Working PyTorch implementation, 5-fold leakage-free cross-validation, component 
 ```text
 ├── README.md
 ├── requirements.txt
+├── data/
+│   ├── PlantVillage-Dataset/ # 22,787 RGB images across 15 Pepper/Potato/Tomato classes
+│   └── PlantDoc-Dataset/     # 2,575 field-acquired plant leaf files (train/test)
 ├── src/
 │   ├── deduplicate.py        # 64-bit D4-pHash deduplication + 5-fold StratifiedGroupKFold
 │   ├── cache_images.py       # 224x224 uint8 memmap image cache builder
@@ -37,7 +40,7 @@ Working PyTorch implementation, 5-fold leakage-free cross-validation, component 
 │   ├── xai_metrics.json
 │   ├── xai_visual_cases.npz
 │   ├── runs/                 # Per-fold training history JSON logs
-│   └── checkpoints/          # Fold 0 MS-CBAM checkpoint tracked for CLI inference
+│   └── checkpoints/          # All 22 trained checkpoints (ConvNeXt-Tiny & ResNet-50 via Git LFS)
 └── paper/
     ├── build_paper.py        # Generates Springer LNNS .tex source & compiled .pdf
     ├── SMARTCOM2027_MS_CBAM_MobileNetV2.tex
@@ -45,7 +48,7 @@ Working PyTorch implementation, 5-fold leakage-free cross-validation, component 
     └── figures/              # 9 publication-ready 300-DPI figures
 ```
 
-> **Note on Ignored Artifacts**: Raw datasets (`data/`, ~2.2 GB), the pre-decoded uint8 memmap cache (`outputs/pv_224_uint8.npy`, ~3.2 GB), and heavy comparison checkpoints are excluded via `.gitignore` to stay within GitHub file-size limits.
+> **Note on Ignored Artifacts**: Only upstream nested clone metadata (`data/**/.git`), macOS/Python caches, and the locally generated `3.2 GiB` pre-decoded memmap cache (`outputs/pv_224_uint8.npy`, which exceeds GitHub's `2 GiB` file limit and can be rebuilt from `data/` via `python3 src/cache_images.py`) are excluded in `.gitignore`.
 
 ## Reproduction & Usage
 

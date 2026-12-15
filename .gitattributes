@@ -1,0 +1,2 @@
+outputs/checkpoints/convnext_tiny_fold0.pt filter=lfs diff=lfs merge=lfs -text
+outputs/checkpoints/resnet50_fold0.pt filter=lfs diff=lfs merge=lfs -text
